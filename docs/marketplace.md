@@ -69,7 +69,7 @@ run-deck 那条经 PR [#16670](https://github.com/awesome-dsh-plugin/awesome-dsh
 - 这两个文件不进 npm 包：`files` 白名单里不要写 `assets` 与 `screenshots.json`，市场从 GitHub 取图。
 - 不声明也能收录，市场会从 README 抽图；声明只控制展示哪几张、什么顺序。
 - 现有：workspace-manager `assets/screenshots/panel.png`、temptask `assets/screenshots/sidebar.png`
-  （侧边栏顶部「临时任务」那一行）。
+  （侧边栏顶部「临时任务」那一行）、run-deck `assets/screenshots/bar.png`（输入框上方的启动条）。
 
 ## 合并后怎么验证条目真的上线了
 
