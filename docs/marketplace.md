@@ -53,6 +53,24 @@ run-deck 那条经 PR [#16670](https://github.com/awesome-dsh-plugin/awesome-dsh
 
 是否重指到主仓库子目录，等主仓库定型后再决定，重指本身不改 npm 版本。
 
+## 详情页截图
+
+截图声明放在插件自己的仓库里，不用提集市 PR：`package.json` 旁边一个 `screenshots.json`，
+列出 1–8 个相对路径（相对该文件，不能以 `/` 开头、不能含 `..`），图片放 `assets/screenshots/`。
+
+```json
+[
+  "assets/screenshots/sidebar.png"
+]
+```
+
+- 市场从仓库的默认分支读（三个插件都是 `main`），所以改完要合并进 `main` 才生效，不必等发版；
+  下一次站点构建自动带上。
+- 这两个文件不进 npm 包：`files` 白名单里不要写 `assets` 与 `screenshots.json`，市场从 GitHub 取图。
+- 不声明也能收录，市场会从 README 抽图；声明只控制展示哪几张、什么顺序。
+- 现有：workspace-manager `assets/screenshots/panel.png`、temptask `assets/screenshots/sidebar.png`
+  （侧边栏顶部「临时任务」那一行）。
+
 ## 合并后怎么验证条目真的上线了
 
 三处都要看，不是只看 PR 变绿：
