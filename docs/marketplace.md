@@ -16,6 +16,35 @@ icon: https://raw.githubusercontent.com/Aeroscis/dsh-workspace-manager/main/asse
 
 文件名：`Aeroscis__dsh-workspace-manager.yml`。
 
+## 两处「图标」不是同一件事
+
+容易混，先分清：
+
+| 看哪里 | 数据从哪来 | 缺了会怎样 |
+| --- | --- | --- |
+| 插件管理器的**插件行** | 宿主读包的 `exports` 导出：`./icon`（SVG/PNG/JPEG/WebP，≤256 KiB）与 `./locale/*.json` 里的 `meta.title` / `meta.description` | 显示默认图案，标题回落到包名 |
+| 集市的**卡片** | 条目 yml 里的 `icon:` 字段，只能是 GitHub 托管**位图** | 回退到作者头像 |
+
+所以一个插件可能「插件行有图标、集市卡片没有」——run-deck 与 temptask 长期就是这种状态：前者的 `icon.svg` 与 `locale/` 一直都在，只是条目里没写 `icon`；后者三样全缺。
+
+写 `icon:` 时：
+
+- 只收 `raw.githubusercontent.com` / `user-images.githubusercontent.com` / `camo.githubusercontent.com` / `github.com` 上的 `.png` `.jpg` `.jpeg` `.webp`，SVG 会被拒；
+- 卡片约 96px 显示，方形图最清楚；
+- 图放仓库里（`assets/icon-180.png`）、用 `/main/` 直链，别写会被下一次发版搞成 404 的 `latest/download/`；
+- 这个文件不进 npm 包：`files` 白名单里不写 `assets`，市场从仓库默认分支读。
+
+`assets/icon-180.png` 由 `icon.svg` 出图（180px、圆角外透明）。没有 cairo 时可以用无头浏览器截：
+
+```powershell
+# 把同一形状的 SVG 写成 180×180 的 HTML，再截透明底
+msedge --headless=new --hide-scrollbars --default-background-color=00000000 `
+  --force-device-scale-factor=5 --screenshot=tile.png --window-size=180,180 file:///.../tile.html
+python -c "from PIL import Image; Image.open('tile.png').convert('RGBA').resize((180,180), Image.LANCZOS).save('assets/icon-180.png')"
+```
+
+5 倍超采样再降采样，圆角与 2px 描边的边缘才干净。
+
 ## monorepo 子包条目（多个插件一个仓库）
 
 ```yaml
@@ -41,15 +70,18 @@ category: ui
 
 三个插件各有独立仓库条目，均已合并进 `main`：
 
-| 插件 | category | 条目 |
-| --- | --- | --- |
-| workspace-manager | `ui` | `data/plugins/Aeroscis__dsh-workspace-manager.yml` |
-| temptask | `session` | `data/plugins/Aeroscis__dsh-temptask.yml` |
-| run-deck | `dev` | `data/plugins/Aeroscis__dsh-run-deck.yml` |
+| 插件 | category | 条目 | 卡片 `icon` |
+| --- | --- | --- | --- |
+| workspace-manager | `ui` | `data/plugins/Aeroscis__dsh-workspace-manager.yml` | 有 |
+| temptask | `session` | `data/plugins/Aeroscis__dsh-temptask.yml` | 有（PR [#19794](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/19794) 起） |
+| run-deck | `dev` | `data/plugins/Aeroscis__dsh-run-deck.yml` | 有（同上） |
 
 run-deck 那条经 PR [#16670](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/16670)
 于 2026-11-18 16:53 UTC **直接合并，没有任何修改要求**（0 评论 / 0 评审 / 0 标签，`category` 与
 中英描述均按提交原样保留）。时间线：14:36 UTC 提交 → 约 22 分钟 CI 全绿 → 约 2 小时 17 分后合并。
+
+2026-11-29 补 `icon` 的 PR #19794 只动了 temptask 与 run-deck 两个文件，各加一行 `icon:`——
+workspace-manager 那条本来就有，没有碰。
 
 是否重指到主仓库子目录，等主仓库定型后再决定，重指本身不改 npm 版本。
 
@@ -83,6 +115,25 @@ run-deck 那条经 PR [#16670](https://github.com/awesome-dsh-plugin/awesome-dsh
 
 `data/added-dates.json` 只有 600 多条、按 URL 索引，**不是全集**，查不到条目不代表没收录——
 真正的权威是 `catalog.json`。
+
+## 验证插件行图标真的生效
+
+这条不经过集市，也不经过发版：宿主读的是装进来的包，所以改完只要有新代码被加载就能看到。
+本地 link 安装的插件直接读源码目录，**不用发版**（见 `docs/` 里 [[live-plugin-checkouts]] 那类说明：
+run-deck 直接指向本工作区子模块，temptask 与 workspace-manager 指向仓库外的旧克隆，改完要记得
+把那份克隆也拉到新提交，否则加载的还是老的）。
+
+离线复算宿主那套取数逻辑，不必开界面（在 profile 目录里跑，模块才能解析到 link 过来的包）：
+
+```powershell
+node -e "for (const s of ['@aeroscis/dsh-temptask','@aeroscis/dsh-run-deck']) {
+  let f=null; try { f = import.meta.resolve(s + '/icon'); } catch { console.log(s, 'icon NOT EXPORTED'); continue }
+  console.log(s, f)
+}"
+```
+
+`ERR_PACKAGE_PATH_NOT_EXPORTED` 就是「`exports` 里没写」，不是文件不存在——这两种情况在源码目录里
+看起来一模一样，所以 `scripts/check-pack.mjs` 里专门有一条检查核对 `exports` 与 locale 字段。
 
 ## 条目与代码要一致
 
