@@ -14,3 +14,7 @@
 	path = plugins/dsh-task-orchestrator
 	url = https://github.com/Aeroscis/dsh-task-orchestrator.git
 	branch = develop
+[submodule "plugins/dsh-machine-context"]
+	path = plugins/dsh-machine-context
+	url = https://github.com/Aeroscis/dsh-machine-context.git
+	branch = develop

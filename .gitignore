@@ -2,6 +2,13 @@ node_modules/
 *.tgz
 .npm-cache/
 
+# pnpm 的包缓存：本机几个 GB 级别，进仓库会直接把仓库撑废
+.pnpm-store/
+
+# 运行期日志
+debug.log
+*.log
+
 # 本机会话状态：不进 git（换机器时靠 docs/ 与 AGENTS.md 带走经验）
 .dsh/
 
