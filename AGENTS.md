@@ -30,5 +30,15 @@
 ## 文档
 
 - 工程文档按朴素准确的中文写，不写比喻式黑话。
-- 跨插件的经验写进 `docs/`；只属于某个插件的写它自己的 README / CHANGELOG。
+- 跨插件的经验写进 `docs/`；只属于某个插件的使用者说明写它自己的 README / CHANGELOG。
 - `.dsh/memory` 是机器本地的，不随 git 走；要跨机器保留的结论必须落到 `docs/` 或 `AGENTS.md`。
+
+## 对外内容与隐私
+
+插件仓库、npm 包、README / CHANGELOG 都会公开。以下内容**不许**提交，也不许打进 npm 包：
+
+- 内部设计文档、调研记录、交接 prompt（handoff）、阻塞项结论等开发过程资料。只放工作区 `.dsh/internal-docs/<插件名>/`（不进 git），不要写进插件仓库的 `docs/` 或 `package.json` 的 `files` 白名单。
+- 本机开发路径与用户名（如 `D:\Flora\...`、`C:\Users\<你>\...`、`/home/<你>/...`）、私人项目名、其他仓库路径。示例统一用占位值：`D:\work\...`、`D:\code`、`my-project`、`demo/web`。
+- README / CHANGELOG 里不要链接内部文档；插件仓库里不要保留 `docs/` 目录。
+
+提交前看一遍 `git diff` 和打包结果（`npm run check` / `npm pack --dry-run`），确认发布物里只有使用者文档和运行所需源码。发现误提交先停下来处理，不要等下一版再覆盖。
