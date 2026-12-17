@@ -126,7 +126,7 @@ run-deck 直接指向本工作区子模块，temptask 与 workspace-manager 指�
 离线复算宿主那套取数逻辑，不必开界面（在 profile 目录里跑，模块才能解析到 link 过来的包）：
 
 ```powershell
-node -e "for (const s of ['@aeroscis/dsh-temptask','@aeroscis/dsh-run-deck']) {
+node -e "for (const s of ['@aeroscis/dsh-temptask','dsh-run-deck']) {
   let f=null; try { f = import.meta.resolve(s + '/icon'); } catch { console.log(s, 'icon NOT EXPORTED'); continue }
   console.log(s, f)
 }"

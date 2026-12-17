@@ -10,7 +10,7 @@
 plugins/                     插件子模块，一个插件一个仓库
   dsh-workspace-manager/     @aeroscis/dsh-workspace-manager
   dsh-temptask/              @aeroscis/dsh-temptask
-  dsh-run-deck/              @aeroscis/dsh-run-deck
+  dsh-run-deck/              dsh-run-deck（无作用域包名）
   dsh-task-orchestrator/     @local/dsh-task-orchestrator（未发 npm，本地插件）
 docs/                        跨插件的共享经验（随 git 走，这才是换机器能带走的通道）
 scripts/compat-all.mjs       跨仓库的宿主兼容检查
