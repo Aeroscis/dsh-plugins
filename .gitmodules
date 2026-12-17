@@ -10,9 +10,9 @@
 	path = plugins/dsh-run-deck
 	url = https://github.com/Aeroscis/dsh-run-deck.git
 	branch = develop
-[submodule "plugins/dsh-task-orchestrator"]
-	path = plugins/dsh-task-orchestrator
-	url = https://github.com/Aeroscis/dsh-task-orchestrator.git
+[submodule "plugins/dsh-pmo"]
+	path = plugins/dsh-pmo
+	url = https://github.com/Aeroscis/dsh-pmo.git
 	branch = develop
 [submodule "plugins/dsh-machine-context"]
 	path = plugins/dsh-machine-context

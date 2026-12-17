@@ -7,7 +7,7 @@
  * 探针的 stdout/stderr 重定向到文件再读，绕开管道。
  *
  * 「已发布」的判定：plugins/ 下有 package.json、不是 private、且有 scripts/compat-probe.mjs。
- * 没发布到 npm 的仓库（例如 dsh-task-orchestrator）不参与，避免它未适配的版本范围
+ * 没发布到 npm 的仓库（例如 dsh-pmo）不参与，避免它未适配的版本范围
  * 把整张表拖成 OUT-OF-RANGE。
  *
  * 用法：

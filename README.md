@@ -11,13 +11,13 @@ plugins/                     插件子模块，一个插件一个仓库
   dsh-workspace-manager/     @aeroscis/dsh-workspace-manager
   dsh-temptask/              @aeroscis/dsh-temptask
   dsh-run-deck/              dsh-run-deck（无作用域包名）
-  dsh-task-orchestrator/     @local/dsh-task-orchestrator（未发 npm，本地插件）
+  dsh-pmo/                   dsh-pmo（未发 npm，本地插件）
 docs/                        跨插件的共享经验（随 git 走，这才是换机器能带走的通道）
 scripts/compat-all.mjs       跨仓库的宿主兼容检查
 AGENTS.md                    会话级约定
 ```
 
-四个插件都是子模块，各自仓库独立；`dsh-task-orchestrator` 的包名还是 `@local/…`、没有 npm 发布，仓库目前是**私有**的——所以 `git clone --recurse-submodules` 需要本机已有 GitHub 凭据（`gh auth login` 或 Git Credential Manager），否则那个子模块会拉不下来。有个还没搬进来的插件仓库，可以用 `--also` 从仓库外补：
+四个插件都是子模块，各自仓库独立；`dsh-pmo` 还没有 npm 发布，仓库目前是**私有**的——所以 `git clone --recurse-submodules` 需要本机已有 GitHub 凭据（`gh auth login` 或 Git Credential Manager），否则那个子模块会拉不下来。有个还没搬进来的插件仓库，可以用 `--also` 从仓库外补：
 
 ```sh
 node scripts/compat-all.mjs --also ..\某个别的插件仓库
@@ -64,7 +64,7 @@ git clone --recurse-submodules <仓库地址>
 ## 现状
 
 - [x] 四个子模块都已挂上，`.gitmodules` 里 `branch = develop`
-- [ ] `dsh-task-orchestrator` 补 npm 发布与 `.github`（当前 `@local/…`）
+- [ ] `dsh-pmo` 首次 npm 发布（占住无作用域包名）与 `.github`
 - [ ] 决定集市条目是否重指到 `tree/main/plugins/<name>`（格式见 `docs/marketplace.md`）
 - [ ] 把现有四个开发目录换成这里的位置，并用本插件重绑工作区
 - [ ] 把 `.dsh/memory` 里跨机器还有用的结论搬进 `docs/`
