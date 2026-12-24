@@ -17,8 +17,11 @@
 
 ## 发版
 
+- 常规发版流程：在 `develop` 完成并验证 → 合并到 `main` → 提升 `package.json` 版本、更新 `CHANGELOG.md` → 在 `main` 打 annotated tag `vX.Y.Z` 并推送 → `publish.yml` 自动 `npm stage publish` → 到 npm 网页用 2FA 批准。
+- 新包名首次发布：先本地 `npm login`，用 `npm stage publish` 送审并到 npm 网页批准，再到包 Settings 配好 Trusted Publisher（GitHub Actions，填 `Aeroscis/<仓库>` 与 `publish.yml`，只勾 stage publish），之后才推 tag。不要把 tag 抢在批准前推：workflow 会在版本还没出现在 registry 时再次送审并失败；已发布的版本由 workflow 的「版本已发布则跳过送审」步骤跳过。
 - 一律 `npm stage publish` 送审 + 维护者 2FA 批准。Trusted Publisher 是 stage-only（两项权限留空），直接 `npm publish` 会被拒。
 - 发布后 1–2 分钟内 `npm view` 可能 404 或返回 `0.0.0-stage` 占位文档，别急着判失败。
+- 新建 GitHub 仓库时 Git object format 必须选 SHA-1。选成 SHA-256 会与本地 SHA-1 仓库及主工作区子模块不兼容，push 报「接收端不支持这个仓库的哈希算法」，只能删库重建。
 - 沙箱下 `npm run check` 的 `npm pack --dry-run` 写不了默认 cache 会报错，用 `--cache .\.npm-cache`，验完删掉。
 
 ## 宿主兼容
