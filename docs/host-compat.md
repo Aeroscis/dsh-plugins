@@ -38,3 +38,16 @@ node scripts/compat-probe.mjs --write-baseline   # 确认无误后再推进参�
 - 只改包版本号、接口未变的差异不计入 DRIFT，输出里会单独说明。
 
 当前每个仓库的参照记录在它自己的 `dsh-baseline.json`，不在这个仓库里。
+
+## DSH 0.4 桌面端的产物位置
+
+- 0.4 桌面版把运行时放在 `app.asar` 内的 `dsh/` 目录（`dsh/node_modules/@deepseek-ai/<包>`）。探针按 `dsh-app-boot/package.json` 的实际位置确定运行时根目录，旧版把运行时放在归档根目录的布局仍可读。
+- 探针优先使用 `DSH_NODE_EXECUTABLE` 所指向桌面端的 `resources/app.asar`，其次 `%LOCALAPPDATA%\Programs\DeepSeek Harness\resources\app.asar`。如果旧安装还在 `C:/Program Files/DSH NEXT`，未更新的旧探针会先读到旧运行时。
+
+## DSH 0.4 工作区存储 v3 的改动与插件处理
+
+- 宿主侧 `Workspace` 不再有 `.path` 和 `.status()`。读取主目录改用 `ctx.workspaceRegistry.environments.mainDirectory(workspace.defaultEnvironmentId)`；只有旧宿主的回退分支读取 `workspace.path`。客户端收到的 `WorkspaceView` 仍带 `path`，它表示默认环境的主目录。
+- 会话归属改为工作区显式记录会话 id，创建会话时的目录不再决定归属。`sessionController.create` 的 `workspaceId` 与 `cwd` 互斥：传 `workspaceId` 会在该工作区默认环境的主目录创建会话并加入工作区；只传 `cwd` 创建未分组会话，之后可调用 `workspace.attachSession(sessionId)`。已被其他工作区记录的会话再次挂载会以 `WorkspaceSessionOwnedError` 被拒绝。
+- 归档仍有活动的会话时，`workspaceRegistry.archiveSession(sessionId)` 默认拒绝；调用方需要传 `{ stopActivity: true }`，或者先停止该会话的活动。
+- `agents.create()` 只接受空会话，带 `seed`、`inheritedEventCount` 或 `meta.isSeeded` 会抛 `AGENT_INVALID_OPTIONS`。带历史的会话先用 `sessionData.create(sessionId, meta, { seed, inheritedEventCount })` 创建可写数据，再交给 `agents.createFromData(data, options)`；已有 `ReadonlySessionData` 时也可用 `data.fork(childId, { at, meta })`。
+- 客户端工作区右键菜单的贡献项必须带 `id`；官方目录选择器的关联服务键名是 `remote:directoryPicker`，旧宿主仍是 `remote.directoryPicker`。
