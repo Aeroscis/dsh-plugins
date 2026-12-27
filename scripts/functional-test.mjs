@@ -42,6 +42,10 @@ const noUi = argv.includes('--no-ui')
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
+function pluginVersion(dir) {
+  return JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'plugins', dir, 'package.json'), 'utf8')).version
+}
+
 class CliError extends Error {
   constructor(message, result) {
     super(message)
@@ -461,8 +465,9 @@ try {
     assert.equal(machine.ok, true)
     assert.equal(machine.state.machines.length, 0, '新隔离宿主不应带有机器记录')
     assert.equal(temptask.ok, true)
-    assert.equal(temptask.pluginVersion, '0.8.2')
+    assert.equal(temptask.pluginVersion, pluginVersion('dsh-temptask'))
     assert.equal(runDeck.ok, true)
+    assert.equal(runDeck.pluginVersion, pluginVersion('dsh-run-deck'))
     assert.equal(runDeck.capabilities.subprocess, true, 'run-deck 应看到真实 subprocess 服务')
     assert.equal(workspaceManager.ok, true)
   })
