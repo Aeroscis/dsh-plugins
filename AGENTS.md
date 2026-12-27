@@ -13,11 +13,12 @@
 - **两段式**：先改子模块、在子模块里 commit，再回主仓库 commit 指针。漏第二段会让另一台机器静默回退到旧代码（推送时按下面规则两段一起推）。
 - **未经明确要求不要 push。** 默认只在本地 commit；只有用户明确说「推」「push」「推送」时才推送，子模块与主仓库都一样。用户没提推送就只改代码、跑检查、本地提交。
 - 分支：`develop` 开发；`main` 只接收从 `develop` 合并过来的提交；tag 只在 `main` 上打。
+- 子模块分支对应：主仓库 `develop` 的子模块指针必须指向该子模块 `develop` 分支的最新提交；主仓库 `main` 的子模块指针必须指向该子模块 `main` 分支的最新提交。发版后子模块 `main` 会多出 release commit，此时主仓库 `develop` 仍跟子模块 `develop`，不要把子模块 `main` 的提交提进主仓库 `develop`。
 - **未经明确指示不要打 tag。** 用户说「发版」才发，同族插件都适用。
 
 ## 发版
 
-- 常规发版流程：在 `develop` 完成并验证 → 合并到 `main` → 提升 `package.json` 版本、更新 `CHANGELOG.md` → 在 `main` 打 annotated tag `vX.Y.Z` 并推送 → `publish.yml` 自动 `npm stage publish` → 到 npm 网页用 2FA 批准。
+- 常规发版流程：在 `develop` 完成并验证 → 合并到 `main` → 提升 `package.json` 版本、更新 `CHANGELOG.md` → 在 `main` 打 annotated tag `vX.Y.Z` 并推送 → `publish.yml` 自动 `npm stage publish` → 到 npm 网页用 2FA 批准。发版后同步把主仓库 `main` 的子模块指针更新到子模块 `main` 最新提交（主仓库 `develop` 的子模块指针仍指向子模块 `develop` 最新提交）。
 - 新包名首次发布：先本地 `npm login`，用 `npm stage publish` 送审并到 npm 网页批准，再到包 Settings 配好 Trusted Publisher（GitHub Actions，填 `Aeroscis/<仓库>` 与 `publish.yml`，只勾 stage publish），之后才推 tag。不要把 tag 抢在批准前推：workflow 会在版本还没出现在 registry 时再次送审并失败；已发布的版本由 workflow 的「版本已发布则跳过送审」步骤跳过。
 - 一律 `npm stage publish` 送审 + 维护者 2FA 批准。Trusted Publisher 是 stage-only（两项权限留空），直接 `npm publish` 会被拒。
 - 发布后 1–2 分钟内 `npm view` 可能 404 或返回 `0.0.0-stage` 占位文档，别急着判失败。
