@@ -3,6 +3,7 @@
 这里放**跨插件**的东西：几个插件共用的流程、公共坑、对外格式约定。
 
 - `host-compat.md`：宿主升级时怎么过一遍
+- `functional-tests.md`：真实宿主功能测试的用法、覆盖范围与未覆盖部分
 - `marketplace.md`：集市条目的格式，含 monorepo 子目录写法
 - `build-artifacts.md`：各插件的产物入库情况与构建方式（决定新克隆能不能直接跑）
 

@@ -14,6 +14,7 @@ plugins/                     插件子模块，一个插件一个仓库
   dsh-pmo/                   dsh-pmo（未发 npm，本地插件）
 docs/                        跨插件的共享经验（随 git 走，这才是换机器能带走的通道）
 scripts/compat-all.mjs       跨仓库的宿主兼容检查
+scripts/functional-test.mjs  真实宿主功能测试（隔离 DSH_HOME，见 docs/functional-tests.md）
 AGENTS.md                    会话级约定
 ```
 
