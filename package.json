@@ -1,0 +1,12 @@
+{
+  "name": "dsh-plugins-workspace",
+  "private": true,
+  "description": "DSH 插件主工作区的跨仓库检查与真实宿主功能测试",
+  "scripts": {
+    "test:functional": "node scripts/functional-test.mjs",
+    "test:compat": "node scripts/compat-all.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "1.66.1"
+  }
+}

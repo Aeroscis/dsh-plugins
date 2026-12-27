@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * 真实宿主功能测试：启动隔离的 `dsh web`，装载本工作区四个已发布插件的本地 link，
- * 通过真实 HTTP 路由、宿主持久化存储与 PTY 验证核心功能，最后重启宿主检查持久化。
+ * 通过真实 HTTP 路由、宿主持久化存储与 PTY 验证核心功能，重启宿主检查持久化，
+ * 最后用真实无头 Chromium 打开页面，点击按钮验证四个插件的界面。
  *
  * 不读取也不修改当前正在使用的 DSH_HOME：每次在系统临时目录新建 DSH_HOME，
  * 用真实 `dsh plugin --profile web add link:...` 安装本地插件，测试结束清理。
@@ -10,12 +11,17 @@
  *   node scripts/functional-test.mjs                    运行全部用例
  *   node scripts/functional-test.mjs --keep             结束后保留下隔离目录（排查失败）
  *   node scripts/functional-test.mjs --report out.json  把结果另存为 JSON
+ *   node scripts/functional-test.mjs --no-ui            跳过浏览器界面用例
  *
  * 需要本机已安装 DSH Desktop，并且 `DSH_NODE_EXECUTABLE` / `DSH_INSTALL_DIR` 指向它，
  * 或者使用桌面端默认安装位置。`pnpm` 需要在 PATH 上，供 `dsh plugin add` 使用。
  *
- * 覆盖的是宿主侧与持久化层的真实行为；不调用模型，因此不覆盖需要真实 LLM 的回合、
- * 依赖已完成对话历史的转正复刻，以及浏览器里的界面渲染。
+ * 浏览器用例需要先在主仓库执行 `npm install`（安装 playwright-core），并准备一个 Chromium：
+ * 优先使用已安装的 Playwright 浏览器缓存（可用 DSH_FUNC_BROWSER 指定可执行文件），
+ * 没有缓存时回退到本机 Edge / Chrome。
+ *
+ * 不调用模型，因此仍不覆盖需要模型产生回合并调用工具的场景：
+ * machine-context 的首步注入与工具真实调用、temptask 带已完成对话历史的转正复刻与孤儿修复。
  */
 import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
@@ -32,6 +38,7 @@ const argv = process.argv.slice(2)
 const reportArg = argv.indexOf('--report')
 const REPORT_PATH = reportArg >= 0 ? path.resolve(process.cwd(), argv[reportArg + 1] ?? '') : undefined
 let keepLab = argv.includes('--keep')
+const noUi = argv.includes('--no-ui')
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -285,7 +292,131 @@ function readTasksFile() {
   return JSON.parse(fs.readFileSync(path.join(labHome, 'plugin-data', 'dsh-temptask', 'tasks.json'), 'utf8'))
 }
 
+/* ─────────────────────────────── 真实浏览器 ─────────────────────────────── */
+
+function isFile(candidate) {
+  try {
+    return fs.statSync(candidate).isFile()
+  } catch {
+    return false
+  }
+}
+
+/**
+ * 选一个真实 Chromium 可执行文件。playwright-core 自带的版本号对应的下载可能不在本机，
+ * 而 Playwright 缓存里常有其他 revision 的 Chromium；先试默认，再扫缓存目录，最后回退系统浏览器。
+ */
+function findBrowserExecutable(chromium) {
+  const explicit = process.env.DSH_FUNC_BROWSER
+  if (explicit !== undefined && explicit.length > 0) return isFile(explicit) ? explicit : undefined
+  const candidates = []
+  try {
+    candidates.push(chromium.executablePath())
+  } catch {
+    /* 没有默认路径时继续找缓存与系统浏览器 */
+  }
+  const cacheDirs = []
+  if (typeof process.env.PLAYWRIGHT_BROWSERS_PATH === 'string' && process.env.PLAYWRIGHT_BROWSERS_PATH !== '0') {
+    cacheDirs.push(process.env.PLAYWRIGHT_BROWSERS_PATH)
+  }
+  if (IS_WIN) {
+    cacheDirs.push(path.join(process.env.LOCALAPPDATA ?? path.join(os.homedir(), 'AppData', 'Local'), 'ms-playwright'))
+  } else if (process.platform === 'darwin') {
+    cacheDirs.push(path.join(os.homedir(), 'Library', 'Caches', 'ms-playwright'))
+  } else {
+    cacheDirs.push(path.join(os.homedir(), '.cache', 'ms-playwright'))
+  }
+  const relativeByPlatform = IS_WIN
+    ? [['chrome-win64', 'chrome.exe'], ['chrome-win', 'chrome.exe']]
+    : process.platform === 'darwin'
+      ? [['chrome-mac', 'Chromium.app', 'Contents', 'MacOS', 'Chromium'], ['chrome-mac-arm64', 'Chromium.app', 'Contents', 'MacOS', 'Chromium']]
+      : [['chrome-linux', 'chrome'], ['chrome-linux64', 'chrome']]
+  for (const dir of cacheDirs) {
+    let names = []
+    try {
+      names = fs.readdirSync(dir)
+    } catch {
+      continue
+    }
+    const revisions = names
+      .filter((name) => /^chromium-\d+$/u.test(name))
+      .sort((left, right) => Number(right.split('-')[1]) - Number(left.split('-')[1]))
+    for (const revision of revisions) {
+      for (const relative of relativeByPlatform) candidates.push(path.join(dir, revision, ...relative))
+    }
+  }
+  if (IS_WIN) {
+    const roots = [
+      process.env['ProgramFiles(x86)'] ?? 'C:/Program Files (x86)',
+      process.env.ProgramFiles ?? 'C:/Program Files',
+      process.env.LOCALAPPDATA ?? path.join(os.homedir(), 'AppData', 'Local'),
+    ]
+    for (const root of roots) {
+      candidates.push(path.join(root, 'Microsoft', 'Edge', 'Application', 'msedge.exe'))
+      candidates.push(path.join(root, 'Google', 'Chrome', 'Application', 'chrome.exe'))
+    }
+  } else if (process.platform === 'darwin') {
+    candidates.push('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome')
+    candidates.push('/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge')
+  } else {
+    candidates.push('/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/microsoft-edge')
+  }
+  return candidates.find((candidate) => typeof candidate === 'string' && isFile(candidate))
+}
+
+/**
+ * 新隔离 profile 首次打开会先弹预览版说明，关闭后又会弹登录提示。
+ * 它们都不是插件的一部分；按可见文字点掉，让测试进入真正的插件界面。
+ */
+async function dismissWelcome(page) {
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    const preview = page.getByRole('button', { name: /^(继续|Continue)$/u })
+    if (await preview.isVisible().catch(() => false)) {
+      await preview.click()
+      await page.waitForTimeout(700)
+      continue
+    }
+    const loginClose = page.getByRole('dialog', { name: /开始使用|Get started/u }).getByRole('button', { name: /^(关闭|Close)$/u })
+    if (await loginClose.isVisible().catch(() => false)) {
+      await loginClose.click()
+      await page.waitForTimeout(400)
+      continue
+    }
+    if (attempt === 0) {
+      await page.waitForTimeout(500)
+      continue
+    }
+    break
+  }
+}
+
+async function openUiPage(browser) {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'zh-CN' })
+  const page = await context.newPage()
+  const errors = []
+  page.on('console', (message) => {
+    if (message.type() === 'error') errors.push(`console.error: ${message.text().slice(0, 300)}`)
+  })
+  page.on('pageerror', (error) => errors.push(`pageerror: ${error.message.slice(0, 300)}`))
+  await page.goto(host.url, { waitUntil: 'domcontentloaded', timeout: 60_000 })
+  // 工作区管理按钮由 dsh-workspace-manager 的真实客户端产物注册；它出现说明客户端插件都加载了。
+  await page.getByRole('button', { name: '打开工作区管理', exact: true }).waitFor({ state: 'visible', timeout: 30_000 })
+  await page.waitForTimeout(900)
+  await dismissWelcome(page)
+  return { context, page, errors }
+}
+
+async function withUiPage(browser, fn) {
+  const { context, page, errors } = await openUiPage(browser)
+  try {
+    await fn(page, errors)
+  } finally {
+    await context.close()
+  }
+}
+
 let host
+let uiBrowser
 let reportMeta = {}
 
 try {
@@ -650,11 +781,156 @@ try {
     assert.ok(project, '重启后仍应扫描到 run-deck 清单')
     assert.ok(samePath(project.root, taskForDeck.task.path))
   })
+
+  /* ── 真实浏览器界面 ───────────────────────────────────────────────── */
+  if (noUi) {
+    console.log('\n真实浏览器界面：已按 --no-ui 跳过')
+  } else {
+    section('真实浏览器界面（Playwright + 无头 Chromium）')
+    await test('启动真实 Chromium 打开隔离宿主页面，四个插件的界面入口都已渲染', async () => {
+      const { chromium } = await import('playwright-core')
+      const executablePath = findBrowserExecutable(chromium)
+      assert.ok(executablePath, '找不到 Chromium：先在主仓库 npm install，再准备 Playwright Chromium 缓存，或设置 DSH_FUNC_BROWSER 指向本机 Chrome/Edge')
+      uiBrowser = await chromium.launch({ executablePath, headless: true })
+      await withUiPage(uiBrowser, async (page, errors) => {
+        assert.match(await page.title(), /DeepSeek Harness/u)
+        await page.getByRole('button', { name: '机器上下文', exact: true }).waitFor({ state: 'visible', timeout: 10_000 })
+        await page.getByRole('button', { name: '新建临时任务', exact: true }).waitFor({ state: 'visible', timeout: 10_000 })
+        await page.getByRole('button', { name: '打开工作区管理', exact: true }).waitFor({ state: 'visible', timeout: 10_000 })
+        const runDeckBar = page.locator('.__ru_host')
+        await runDeckBar.waitFor({ state: 'visible', timeout: 10_000 })
+        assert.match(await runDeckBar.innerText(), /完整信息|E2E echo/u, 'run-deck 浮动条应真实渲染')
+        assert.deepEqual(errors, [])
+      })
+    })
+
+    if (uiBrowser !== undefined) {
+      await test('界面：machine-context 点击侧栏入口打开真实面板并显示后端保存的机器与服务', async () => {
+        await withUiPage(uiBrowser, async (page, errors) => {
+          await page.getByRole('button', { name: '机器上下文', exact: true }).click()
+          const panel = page.locator('.mc-panel').first()
+          await panel.waitFor({ state: 'visible', timeout: 10_000 })
+          await page.locator('.mc-machine-name', { hasText: 'E2E 测试机' }).first().waitFor({ state: 'visible', timeout: 10_000 })
+          await page.locator('.mc-service-child-name', { hasText: 'e2e-api' }).first().waitFor({ state: 'visible', timeout: 10_000 })
+          const text = await panel.innerText()
+          assert.match(text, /E2E 测试机/u)
+          assert.match(text, /e2e-host/u)
+          assert.match(text, /e2e-api/u)
+          assert.match(text, /18080/u)
+          assert.deepEqual(errors, [])
+        })
+      })
+
+      await test('界面：temptask 点击“新建临时任务”后，侧栏出现新任务且后端创建真实工作区与会话', async () => {
+        await withUiPage(uiBrowser, async (page, errors) => {
+          const before = await host.api('/dsh-temptask/api/state')
+          const beforeIds = new Set(before.tasks.map((row) => row.id))
+          await page.getByRole('button', { name: '新建临时任务', exact: true }).click()
+          const created = await waitFor(
+            async () => {
+              const state = await host.api('/dsh-temptask/api/state')
+              return state.tasks.find((row) => !beforeIds.has(row.id))
+            },
+            { timeoutMs: 15_000, intervalMs: 250, label: '浏览器点击后后端出现新任务' },
+          )
+          assert.ok(typeof created.workspaceId === 'string' && created.workspaceId.length > 0)
+          assert.ok(typeof created.sessionId === 'string' && created.sessionId.length > 0)
+          assert.equal(fs.statSync(created.path).isDirectory(), true, 'UI 创建的任务目录应真实存在')
+          const record = readWorkspaceStore().tables.workspaces[created.workspaceId]
+          assert.ok(record, 'UI 创建的任务应在真实 workspace.json 中有 v3 记录')
+          assert.ok(record.sessionIds.includes(created.sessionId), 'UI 创建的真实会话应自动挂在工作区下')
+          const sidebarRow = page.locator('.wnFoaW_projectRow', { hasText: created.title }).first()
+          await sidebarRow.waitFor({ state: 'visible', timeout: 15_000 })
+          assert.ok((await sidebarRow.innerText()).includes(created.title))
+          assert.deepEqual(errors, [])
+        })
+      })
+
+      await test('界面：workspace-manager 面板列出真实工作区，点击置顶后该行升到首位并变为“取消置顶”', async () => {
+        await withUiPage(uiBrowser, async (page, errors) => {
+          await page.getByRole('button', { name: '打开工作区管理', exact: true }).click()
+          const card = page.locator('.wsm-card').first()
+          await card.waitFor({ state: 'visible', timeout: 10_000 })
+          const titles = card.locator('.wsm-row-title')
+          await waitFor(async () => (await titles.count()) >= 3, { timeoutMs: 10_000, label: '工作区管理面板列出真实工作区' })
+          const beforeTitles = (await titles.allInnerTexts()).map((value) => value.trim())
+          for (const expected of ['formal-e2e', 'moved-task', taskForDeck.task.title]) {
+            assert.ok(beforeTitles.includes(expected), `面板应列出真实工作区 ${expected}；实际：${JSON.stringify(beforeTitles)}`)
+          }
+          const movedRow = card.locator('.wsm-row', { hasText: 'moved-task' }).first()
+          const pin = movedRow.locator('.wsm-pin').first()
+          assert.equal(await pin.getAttribute('aria-label'), '置顶')
+          await movedRow.hover()
+          await pin.click()
+          await waitFor(async () => (await pin.getAttribute('aria-label')) === '取消置顶', {
+            timeoutMs: 5_000, intervalMs: 100, label: '置顶按钮状态切换',
+          })
+          // 按钮状态与列表重排可能不是同一个渲染帧，等管理面板和侧栏都真正把该行排到第一位。
+          await waitFor(
+            async () => {
+              const panelOrder = (await titles.allInnerTexts()).map((value) => value.trim())
+              const sidebarOrder = (await page.locator('.wnFoaW_projectRow').allInnerTexts()).map((value) => value.trim())
+              return panelOrder[0] === 'moved-task' && sidebarOrder[0] === 'moved-task'
+            },
+            { timeoutMs: 5_000, intervalMs: 100, label: '置顶后 moved-task 同时排到管理面板与侧栏第一位' },
+          )
+          const afterTitles = (await titles.allInnerTexts()).map((value) => value.trim())
+          assert.equal(afterTitles[0], 'moved-task', '点击置顶后 moved-task 应在管理面板排到第一行')
+          const sidebarFirst = (await page.locator('.wnFoaW_projectRow').first().innerText()).trim()
+          assert.equal(sidebarFirst, 'moved-task', '真实侧栏的工作区行也应随置顶重排到第一位')
+          assert.deepEqual(errors, [])
+        })
+      })
+
+      await test('界面：run-deck 在目标任务工作区显示条目，点击后后端真实运行退出码 0', async () => {
+        await withUiPage(uiBrowser, async (page, errors) => {
+          const before = await host.api('/dsh-run-deck/api/state')
+          const beforeRunIds = new Set(before.runs.map((run) => run.runId))
+          const deckTitle = taskForDeck.task.title
+          const projectRow = page.locator('.wnFoaW_projectRow', { hasText: deckTitle }).first()
+          await projectRow.waitFor({ state: 'visible', timeout: 10_000 })
+          await projectRow.hover()
+          await page.getByRole('button', { name: `在“${deckTitle}”中新建会话`, exact: true }).click()
+          const runButton = page.locator('.__ru_grow button.__ru_btn').filter({ hasText: 'E2E echo' }).first()
+          await runButton.waitFor({ state: 'visible', timeout: 20_000 })
+          assert.equal(await runButton.getAttribute('title'), 'E2E echo — 跑')
+          await runButton.click()
+          const triggered = await waitFor(
+            async () => {
+              const state = await host.api('/dsh-run-deck/api/state')
+              return state.runs.find((run) => !beforeRunIds.has(run.runId) && run.entryId === 'e2e-echo')
+            },
+            { timeoutMs: 15_000, intervalMs: 200, label: '浏览器点击后后端出现新 run' },
+          )
+          const finished = await waitFor(
+            async () => {
+              const state = await host.api('/dsh-run-deck/api/state')
+              const row = state.runs.find((run) => run.runId === triggered.runId)
+              return row !== undefined && row.status !== 'running' ? row : undefined
+            },
+            { timeoutMs: 30_000, intervalMs: 300, label: '浏览器触发的 run 退出并写回状态' },
+          )
+          assert.equal(finished.status, 'exited')
+          assert.equal(finished.exitCode, 0)
+          assert.ok(fs.readFileSync(finished.logFile, 'utf8').includes('RUN_DECK_E2E_OK'), '浏览器点击触发的真实日志应包含输出标记')
+          const workspaceRecord = readWorkspaceStore().tables.workspaces[taskForDeck.workspaceId]
+          assert.ok(typeof finished.ownerSessionId === 'string' && workspaceRecord.sessionIds.includes(finished.ownerSessionId), '运行应由界面在目标任务工作区中新开的真实会话发起')
+          await waitFor(async () => (await runButton.getAttribute('title')) === 'E2E echo — 跑', {
+            timeoutMs: 10_000, intervalMs: 300, label: 'run-deck 按钮恢复为可运行状态',
+          })
+          assert.deepEqual(errors, [])
+        })
+      })
+    }
+  }
 } catch (error) {
   failed += 1
   results.push({ name: '测试环境准备', status: 'failed', error: error instanceof Error ? (error.stack ?? error.message) : String(error) })
   console.error(`\n测试中断：${error instanceof Error ? error.message : String(error)}`)
 } finally {
+  if (uiBrowser !== undefined) {
+    try { await uiBrowser.close() } catch { /* 浏览器已关闭 */ }
+  }
   if (host !== undefined) await host.dispose()
   const total = results.filter((row) => row.status === 'passed').length
   const failedCount = results.filter((row) => row.status === 'failed').length
@@ -665,6 +941,7 @@ try {
       generatedAt: new Date().toISOString(),
       platform: process.platform,
       node: process.version,
+      ui: noUi ? 'skipped' : 'ran',
       summary: { total: results.length, passed: total, failed: failedCount },
       results,
     }, null, 2)}\n`, 'utf8')
