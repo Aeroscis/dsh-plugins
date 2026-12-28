@@ -1,20 +1,20 @@
 [submodule "plugins/dsh-workspace-manager"]
 	path = plugins/dsh-workspace-manager
-	url = https://github.com/Aeroscis/dsh-workspace-manager.git
+	url = git@github.com:Aeroscis/dsh-workspace-manager.git
 	branch = develop
 [submodule "plugins/dsh-temptask"]
 	path = plugins/dsh-temptask
-	url = https://github.com/Aeroscis/dsh-temptask.git
+	url = git@github.com:Aeroscis/dsh-temptask.git
 	branch = develop
 [submodule "plugins/dsh-run-deck"]
 	path = plugins/dsh-run-deck
-	url = https://github.com/Aeroscis/dsh-run-deck.git
+	url = git@github.com:Aeroscis/dsh-run-deck.git
 	branch = develop
 [submodule "plugins/dsh-pmo"]
 	path = plugins/dsh-pmo
-	url = https://github.com/Aeroscis/dsh-pmo.git
+	url = git@github.com:Aeroscis/dsh-pmo.git
 	branch = develop
 [submodule "plugins/dsh-machine-context"]
 	path = plugins/dsh-machine-context
-	url = https://github.com/Aeroscis/dsh-machine-context.git
+	url = git@github.com:Aeroscis/dsh-machine-context.git
 	branch = develop
